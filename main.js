@@ -2,6 +2,16 @@
 // Owner: @rreeyyaannsshhphantom.exe
 // Game: Rivals | discord.js v14 | Single File main.js
 
+// Keep Fly.io alive - choto web server
+const http = require('http');
+
+http.createServer((req, res) => {
+  res.writeHead(200, { 'Content-Type': 'text/plain' });
+  res.end('ISC Bot is Online!');
+}).listen(process.env.PORT || 8080, () => {
+  console.log('Web server running');
+});
+
 require('dotenv').config();
 const {
   Client, GatewayIntentBits, Partials, EmbedBuilder, ActionRowBuilder,
