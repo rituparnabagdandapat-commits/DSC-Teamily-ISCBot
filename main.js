@@ -1,5 +1,5 @@
-// ISC - Indian Sniper Clan | Main Bot - FIXED
-// Owner: @rreeyyaannsshhphantom.exe
+// ISC - Indian Sniper Clan | Main Bot - FIXED + CALL + INTRO + ABOUT + HELP
+// Owner: @rreeyyaannsshhphantom.exe & @damnitrizz_shivam
 // Game: Rivals | discord.js v14 | Single File main.js
 
 require('dotenv').config();
@@ -31,7 +31,8 @@ const client = new Client({
     GatewayIntentBits.Guilds,
     GatewayIntentBits.GuildMembers,
     GatewayIntentBits.GuildMessages,
-    GatewayIntentBits.MessageContent
+    GatewayIntentBits.MessageContent,
+    GatewayIntentBits.GuildVoiceStates
   ],
   partials: [Partials.Channel, Partials.Message, Partials.GuildMember]
 });
@@ -39,12 +40,14 @@ const client = new Client({
 const RED = 0xFF0000;
 const FOOTER = 'ISC | Owner: @rreeyyaannsshhphantom.exe';
 const FORM_LINK = 'https://forms.gle/urk4m5teoSeM4QjH6';
+const ISC_EMAIL = 'iscclan0@gmail.com';
+const BOSSES = '@rreeyyaannsshhphantom.exe & @damnitrizz_shivam';
 
 function embed(title, desc) {
   return new EmbedBuilder().setColor(RED).setTitle(title).setDescription(desc).setFooter({ text: FOOTER }).setTimestamp();
 }
 
-// ================= 51 COMMANDS =================
+// ================= 55 COMMANDS =================
 const commands = [
   new SlashCommandBuilder().setName('menu').setDescription('Show ISC Main Menu'),
   new SlashCommandBuilder().setName('help').setDescription('Get help'),
@@ -97,35 +100,22 @@ const commands = [
   new SlashCommandBuilder().setName('ticket-remove').setDescription('Remove user from ticket').addUserOption(o => o.setName('user').setDescription('User').setRequired(true)),
   new SlashCommandBuilder().setName('ticket-claim').setDescription('Staff claims ticket'),
   new SlashCommandBuilder().setName('ticket-transcript').setDescription('Send ticket transcript'),
+  new SlashCommandBuilder().setName('call').setDescription('Call ISC Bot - ISC VC te asbe ar introduce korbe'),
+  new SlashCommandBuilder().setName('about').setDescription('Show everything about ISC'),
+  new SlashCommandBuilder().setName('introduce').setDescription('Introduce yourself to ISC'),
+  new SlashCommandBuilder().setName('helpme').setDescription('Need help? Ticket or Email'),
 ].map(c => c.toJSON());
 
 client.once('clientReady', async () => {
   console.log(`✅ Logged in as ${client.user.tag}`);
-  client.user.setActivity('Rivals | /menu | 51 Commands', { type: ActivityType.Playing });
+  client.user.setActivity('Rivals | /menu | 55 Commands', { type: ActivityType.Playing });
   try {
     const rest = new REST({ version: '10' }).setToken(TOKEN);
     await rest.put(Routes.applicationCommands(client.user.id), { body: commands });
     console.log(`✅ Registered ${commands.length} commands`);
   } catch (e) { console.error('Command register error:', e); }
 });
-// Old version support
 client.once('ready', () => console.log('Ready event fired'));
-
-client.on('guildMemberAdd', async (member) => {
-  try {
-    const channel = member.guild.channels.cache.find(c => c.name === 'welcome' && c.type === ChannelType.GuildText)
-      || member.guild.channels.cache.find(c => c.name.includes('welcome'));
-    if (!channel) return;
-    const e = new EmbedBuilder()
-      .setColor(RED)
-      .setTitle('🔥 Welcome to ISC - Indian Sniper Clan!')
-      .setDescription(`Welcome ${member}! Menu - /menu, Join - /register, Help - /ticket`)
-      .setThumbnail(member.user.displayAvatarURL())
-      .setFooter({ text: FOOTER })
-      .setTimestamp();
-    await channel.send({ embeds: [e] });
-  } catch (e) { console.log('Welcome error:', e.message); }
-});
 
 function ticketPanelRow() {
   const menu = new StringSelectMenuBuilder()
@@ -142,6 +132,48 @@ function ticketPanelRow() {
 function ticketPanelEmbed() {
   return embed('🎫 ISC Support Ticket', 'Niche theke karon select koro:\n\n🎯 **Coaching** - Coaching lagbe\n🔥 **Trial** - Trial dite chai\n🚨 **Report** - Report korte chai\n💬 **Other** - Onno kichu');
 }
+
+function aboutEmbed() {
+  return embed('🤖 About ISC - Indian Sniper Clan',
+  `**Hello! Ami ISC Bot!**\n\n` +
+  `👑 **Boss:** ${BOSSES}\n` +
+  `🎮 **Game:** Rivals\n` +
+  `📞 **Call:** /call likhe amake VC te dako, ami introduce korbo\n` +
+  `🎯 **Ami ki pari:** Tips, Sensi, Loadout, Practice, Squad, Meme, Roast\n` +
+  `📝 **Join:** /register + Form fill koro\n` +
+  `🔥 **Trial:** /ticket kholo\n\n` +
+  `**Help lagle?** Niche Ticket kholo ba Email koro!`);
+}
+
+function helpRow() {
+  return new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId('help_ticket').setLabel('🎫 Open Ticket').setStyle(ButtonStyle.Primary),
+    new ButtonBuilder().setCustomId('help_email').setLabel('📧 Email Us').setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId('call_isc').setLabel('📞 Call ISC').setStyle(ButtonStyle.Success)
+  );
+}
+
+function callRow() {
+  return new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId('start_intro').setLabel('👋 Introduce Yourself').setStyle(ButtonStyle.Primary),
+    new ButtonBuilder().setCustomId('show_about').setLabel('🤖 About ISC').setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId('help_ticket').setLabel('🎫 Need Help - Ticket').setStyle(ButtonStyle.Danger)
+  );
+}
+
+client.on('guildMemberAdd', async (member) => {
+  try {
+    const channel = member.guild.channels.cache.find(c => c.name === 'welcome' && c.type === ChannelType.GuildText)
+      || member.guild.channels.cache.find(c => c.name.includes('welcome'));
+    if (!channel) return;
+    const e = embed('🔥 Welcome to ISC - Indian Sniper Clan!',
+      `Hello ${member}! 👋\n\n` +
+      `Ami **ISC Bot**! Ami ${BOSSES} er assistant.\n\n` +
+      `**Ebar tor pala - Introduce kor!**\nTor naam ki? Kotha theke? Ki rank?\n\n` +
+      `Niche **Introduce Yourself** e click kor, tarpor About ISC dekh!`);
+    await channel.send({ embeds: [e], components: [callRow()] });
+  } catch (e) { console.log('Welcome error:', e.message); }
+});
 
 client.on('messageCreate', async (msg) => {
   try {
@@ -173,6 +205,28 @@ client.on('messageCreate', async (msg) => {
 
 client.on('interactionCreate', async (interaction) => {
   try {
+    if (interaction.isButton()) {
+      if (interaction.customId === 'call_isc') {
+        return interaction.reply({ embeds: [embed('📞 ISC is Calling...', `Hello ${interaction.user}! 👋\n\nAmi **ISC Bot**! Ami VC te aschi!\n\n**Step 1:** Tumi ekta Voice Channel e dhoko\n**Step 2:** Ami tomake Hello bolbo\n**Step 3:** Ebar tumi introduce koro!\n\nNiche Introduce e click koro!`)], components: [callRow()], flags: MessageFlags.Ephemeral });
+      }
+      if (interaction.customId === 'start_intro') {
+        return interaction.reply({ content: `Hello ${interaction.user}! 👋 Ebar tumi introduce koro!\n\nLekho eivabe:\n**Naam:** ...\n**Kotha theke:** ...\n**Rank:** ...\n**Favourite Weapon:** ...\n\nChat e likhe pathao!`, flags: MessageFlags.Ephemeral });
+      }
+      if (interaction.customId === 'show_about') {
+        return interaction.reply({ embeds: [aboutEmbed()], components: [helpRow()], flags: MessageFlags.Ephemeral });
+      }
+      if (interaction.customId === 'help_ticket') {
+        return interaction.reply({ embeds: [ticketPanelEmbed()], components: [ticketPanelRow()], flags: MessageFlags.Ephemeral });
+      }
+      if (interaction.customId === 'help_email') {
+        return interaction.reply({ embeds: [embed('📧 Email Us', `Help lagle amader mail koro:\n\n**${ISC_EMAIL}**\n\nSubject e likho: ISC Help - [Tomar Problem]\nAmra 24h er moddhe reply dibo!`)], flags: MessageFlags.Ephemeral });
+      }
+      if (interaction.customId === 'close_ticket') {
+        await interaction.reply('Ticket bondho hochhe...');
+        setTimeout(() => interaction.channel.delete().catch(() => {}), 3000);
+        return;
+      }
+    }
     if (interaction.isStringSelectMenu() && interaction.customId === 'ticket_select') {
       const reason = interaction.values[0];
       const guild = interaction.guild;
@@ -195,22 +249,29 @@ client.on('interactionCreate', async (interaction) => {
       await channel.send({ content: `Hello ${user}, ISC Staff will help you soon. Reason: **${reason}**`, components: [closeBtn] });
       return interaction.reply({ content: `Ticket khola hoyeche: ${channel}`, flags: MessageFlags.Ephemeral });
     }
-    if (interaction.isButton() && interaction.customId === 'close_ticket') {
-      await interaction.reply('Ticket bondho hochhe...');
-      setTimeout(() => interaction.channel.delete().catch(() => {}), 3000);
-      return;
-    }
     if (!interaction.isChatInputCommand()) return;
     const { commandName } = interaction;
     const isStaff = interaction.member.permissions.has(PermissionFlagsBits.ManageMessages) || interaction.member.permissions.has(PermissionFlagsBits.Administrator);
 
+    if (commandName === 'call') {
+      return interaction.reply({ embeds: [embed('📞 Hello! ISC Here!', `Hello ${interaction.user}! 👋\n\nAmi **ISC Bot**! ${BOSSES} er assistant.\n\n**Ami ISC, Indian Sniper Clan er bot.** Ami tips dite pari, squad banate pari, help korte pari!\n\n**Ebar tumi introduce koro!** Tor naam, kotha theke, rank ki?`)], components: [callRow()] });
+    }
+    if (commandName === 'about') {
+      return interaction.reply({ embeds: [aboutEmbed()], components: [helpRow()] });
+    }
+    if (commandName === 'introduce') {
+      return interaction.reply({ embeds: [embed('👋 Introduce Yourself!', `${interaction.user}, ebar tumi introduce koro!\n\n**Naam:**\n**Kotha theke:**\n**Rank:**\n**Favourite Weapon:**\n\nChat e likhe pathao, ISC sunche! 🔥`)] });
+    }
+    if (commandName === 'helpme') {
+      return interaction.reply({ embeds: [embed('🆘 Need Help?', `Hello ${interaction.user}!\n\nHelp lagle 2 ta option:\n\n🎫 **Ticket:** Private ticket kholo, Boss ra help korbe\n📧 **Email:** ${ISC_EMAIL} e mail koro`)], components: [helpRow()] });
+    }
     if (commandName === 'menu' || commandName === 'help') {
-      const e = embed('🔥 ISC - Indian Sniper Clan | MENU', `**INFO:** /menu /help /ping /rules /owner /register /trial /serverinfo /userinfo /avatar /rank /leaderboard\n\n**RIVALS:** /tips /sensi /loadout /practice /map /sniper /movement /aim /clutch /duo /squad\n\n**FUN:** /meme /roast /8ball /coinflip /dice /joke /say /hug /slap /love /quote\n\n**ADMIN:** /kick /ban /unban /timeout /untimeout /clear /warn /slowmode /lock /unlock\n\n**TICKETS:** /ticket /ticket-panel /ticket-close /ticket-add /ticket-remove /ticket-claim /ticket-transcript\n\n**Owner:** @rreeyyaannsshhphantom.exe`);
+      const e = embed('🔥 ISC - Indian Sniper Clan | MENU', `**INFO:** /menu /help /ping /rules /owner /register /trial /serverinfo /userinfo /avatar /rank /leaderboard\n\n**NEW ISC:** /call /about /introduce /helpme\n\n**RIVALS:** /tips /sensi /loadout /practice /map /sniper /movement /aim /clutch /duo /squad\n\n**FUN:** /meme /roast /8ball /coinflip /dice /joke /say /hug /slap /love /quote\n\n**ADMIN:** /kick /ban /unban /timeout /untimeout /clear /warn /slowmode /lock /unlock\n\n**TICKETS:** /ticket /ticket-panel /ticket-close /ticket-add /ticket-remove /ticket-claim /ticket-transcript\n\n**HELP:** Ticket kholo ba Email koro: ${ISC_EMAIL}\n\n**Owner:** ${BOSSES}`);
       return interaction.reply({ embeds: [e] });
     }
     if (commandName === 'ping') return interaction.reply({ embeds: [embed('🏓 Pong!', `Ping: ${client.ws.ping}ms`)] });
     if (commandName === 'rules') return interaction.reply({ embeds: [embed('📜 ISC Rules', '1. Respect sobaike\n2. **No Cheat = Ban**\n3. Use Clan Tag\n4. Stay Active\n5. No Toxic\n6. Follow Staff instructions')] });
-    if (commandName === 'owner') return interaction.reply({ embeds: [embed('👑 ISC Owner', 'Owner: **@rreeyyaannsshhphantom.exe** 🔥\nISC er Boss!')] });
+    if (commandName === 'owner') return interaction.reply({ embeds: [embed('👑 ISC Owner', `Owner: **${BOSSES}** 🔥\nISC er Boss!`)] });
     if (commandName === 'register') return interaction.reply({ embeds: [embed('📝 Join ISC', `Form fill kor: ${FORM_LINK} 🔥\nTarpor /ticket kholo Trial er jonno!`)] });
     if (commandName === 'trial') return interaction.reply({ embeds: [embed('🔥 Trial Rules', 'Trial Rules 1v1 3 Rounds\nNo Toxic\nNo Cheat = Ban\nReady thakle /ticket kholo!')] });
     if (commandName === 'serverinfo') {
