@@ -1,11 +1,9 @@
-// ISC - Indian Sniper Clan | Main Bot - VC VERSION
+// ISC - Indian Sniper Clan | Main Bot - VC FIXED - NO MORE SILENT ALIEN
 // Owner: @rreeyyaannsshhphantom.exe & @damnitrizz_shivam
-// Game: Rivals | discord.js v14 | Single File main.js
 
 require('dotenv').config();
 const http = require('http');
 
-// Keep alive
 http.createServer((req, res) => {
   res.writeHead(200, { 'Content-Type': 'text/plain' });
   res.end('ISC Bot is Online!');
@@ -20,23 +18,14 @@ const {
   ActivityType, MessageFlags
 } = require('discord.js');
 
-// VOICE - Ultron style VC
-const { joinVoiceChannel, getVoiceConnection, createAudioPlayer, createAudioResource, AudioPlayerStatus, VoiceConnectionStatus, entersState } = require('@discordjs/voice');
+const { joinVoiceChannel, getVoiceConnection, createAudioPlayer, createAudioResource, VoiceConnectionStatus, entersState } = require('@discordjs/voice');
+const discordTTS = require('discord-tts');
 
 const TOKEN = process.env.TOKEN || process.env.DISCORD_TOKEN;
-if (!TOKEN) {
-  console.error('ERROR: No TOKEN found!');
-  process.exit(1);
-}
+if (!TOKEN) { console.error('ERROR: No TOKEN found!'); process.exit(1); }
 
 const client = new Client({
-  intents: [
-    GatewayIntentBits.Guilds,
-    GatewayIntentBits.GuildMembers,
-    GatewayIntentBits.GuildMessages,
-    GatewayIntentBits.MessageContent,
-    GatewayIntentBits.GuildVoiceStates
-  ],
+  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent, GatewayIntentBits.GuildVoiceStates],
   partials: [Partials.Channel, Partials.Message, Partials.GuildMember]
 });
 
@@ -50,24 +39,30 @@ function embed(title, desc) {
   return new EmbedBuilder().setColor(RED).setTitle(title).setDescription(desc).setFooter({ text: FOOTER }).setTimestamp();
 }
 
-// TTS - Google TTS diye voice e kotha bolbe
+// FIXED TTS - Silent Alien Fix
+let vcPlayer = null;
 async function speakInVC(connection, text) {
   try {
-    const player = createAudioPlayer();
-    const url = `https://translate.google.com/translate_tts?ie=UTF-8&tl=en&client=tw-ob&q=${encodeURIComponent(text)}`;
-    const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' } });
-    if (!res.ok) return;
-    const buffer = Buffer.from(await res.arrayBuffer());
-    const resource = createAudioResource(buffer, { inputType: 'arbitrary' });
-    connection.subscribe(player);
-    player.play(resource);
-    console.log('[VC TTS] Speaking:', text);
+    console.log('[VC] Trying to speak:', text);
+    if (!vcPlayer) vcPlayer = createAudioPlayer();
+    // Stop old
+    try { vcPlayer.stop(); } catch(e) {}
+    const stream = discordTTS.getVoiceStream(text, { lang: 'en', slow: false });
+    const resource = createAudioResource(stream, { inputType: 'arbitrary', inlineVolume: true });
+    resource.volume.setVolume(1.0);
+    connection.subscribe(vcPlayer);
+    vcPlayer.play(resource);
+    vcPlayer.once('error', (e) => console.log('Player error:', e.message));
+    console.log('[VC] Playing now!');
   } catch (e) { console.log('TTS error:', e.message); }
 }
 
 async function joinAndGreet(member, username) {
   const vc = member.voice.channel;
   if (!vc) return null;
+  // Old connection thakle destroy koro
+  const old = getVoiceConnection(vc.guild.id);
+  if (old) old.destroy();
   const connection = joinVoiceChannel({
     channelId: vc.id,
     guildId: vc.guild.id,
@@ -77,12 +72,13 @@ async function joinAndGreet(member, username) {
   });
   try {
     await entersState(connection, VoiceConnectionStatus.Ready, 15000);
-    await speakInVC(connection, `Hello ${username}! I am ISC Bot. Welcome to Indian Sniper Clan. Please introduce yourself!`);
+    console.log('[VC] Joined:', vc.name);
+    // 500ms wait, tarpor bolo - naile silent lage
+    setTimeout(() => speakInVC(connection, `Hello ${username}! I am ISC Bot. Welcome to Indian Sniper Clan. Please introduce yourself!`), 500);
   } catch (e) { console.log('VC join error:', e.message); }
   return connection;
 }
 
-// ================= 56 COMMANDS =================
 const commands = [
   new SlashCommandBuilder().setName('menu').setDescription('Show ISC Main Menu'),
   new SlashCommandBuilder().setName('help').setDescription('Get help'),
@@ -114,6 +110,7 @@ const commands = [
   new SlashCommandBuilder().setName('dice').setDescription('Roll dice'),
   new SlashCommandBuilder().setName('joke').setDescription('Random joke'),
   new SlashCommandBuilder().setName('say').setDescription('Bot says').addStringOption(o => o.setName('text').setDescription('Text').setRequired(true)),
+  new SlashCommandBuilder().setName('sayvc').setDescription('ISC VC te mukhe bolbe').addStringOption(o => o.setName('text').setDescription('Ki bolbe?').setRequired(true)),
   new SlashCommandBuilder().setName('hug').setDescription('Hug someone').addUserOption(o => o.setName('user').setDescription('User').setRequired(true)),
   new SlashCommandBuilder().setName('slap').setDescription('Slap someone').addUserOption(o => o.setName('user').setDescription('User').setRequired(true)),
   new SlashCommandBuilder().setName('love').setDescription('Love meter').addUserOption(o => o.setName('user').setDescription('User').setRequired(true)),
@@ -144,7 +141,7 @@ const commands = [
 
 client.once('clientReady', async () => {
   console.log(`Logged in as ${client.user.tag}`);
-  client.user.setActivity('Rivals | /menu | 56 Commands', { type: ActivityType.Playing });
+  client.user.setActivity('Rivals | /menu | 57 Commands', { type: ActivityType.Playing });
   try {
     const rest = new REST({ version: '10' }).setToken(TOKEN);
     await rest.put(Routes.applicationCommands(client.user.id), { body: commands });
@@ -154,30 +151,18 @@ client.once('clientReady', async () => {
 client.once('ready', () => console.log('Ready event fired'));
 
 function ticketPanelRow() {
-  const menu = new StringSelectMenuBuilder()
-    .setCustomId('ticket_select')
-    .setPlaceholder('Ticket er karon select kor')
-    .addOptions([
-      { label: 'Coaching', value: 'Coaching', description: 'Coaching lagbe', emoji: '🎯' },
-      { label: 'Trial', value: 'Trial', description: 'Trial dite chai', emoji: '🔥' },
-      { label: 'Report', value: 'Report', description: 'Kauke report korte chai', emoji: '🚨' },
-      { label: 'Other', value: 'Other', description: 'Onno kichu', emoji: '💬' },
-    ]);
+  const menu = new StringSelectMenuBuilder().setCustomId('ticket_select').setPlaceholder('Ticket er karon select kor').addOptions([
+    { label: 'Coaching', value: 'Coaching', description: 'Coaching lagbe', emoji: '🎯' },
+    { label: 'Trial', value: 'Trial', description: 'Trial dite chai', emoji: '🔥' },
+    { label: 'Report', value: 'Report', description: 'Kauke report korte chai', emoji: '🚨' },
+    { label: 'Other', value: 'Other', description: 'Onno kichu', emoji: '💬' },
+  ]);
   return new ActionRowBuilder().addComponents(menu);
 }
-function ticketPanelEmbed() {
-  return embed('🎫 ISC Support Ticket', 'Niche theke karon select koro:\n\n🎯 **Coaching** - Coaching lagbe\n🔥 **Trial** - Trial dite chai\n🚨 **Report** - Report korte chai\n💬 **Other** - Onno kichu');
-}
+function ticketPanelEmbed() { return embed('🎫 ISC Support Ticket', 'Niche theke karon select koro:\n\n🎯 **Coaching** - Coaching lagbe\n🔥 **Trial** - Trial dite chai\n🚨 **Report** - Report korte chai\n💬 **Other** - Onno kichu'); }
 function aboutEmbed() {
   return embed('🤖 About ISC - Indian Sniper Clan',
-  `**Hello! Ami ISC Bot!**\n\n` +
-  `👑 **Boss:** ${BOSSES}\n` +
-  `🎮 **Game:** Rivals\n` +
-  `📞 **Call:** /call likhe amake VC te dako, ami introduce korbo\n` +
-  `🎯 **Ami ki pari:** Tips, Sensi, Loadout, Practice, Squad, Meme, Roast\n` +
-  `📝 **Join:** /register + Form fill koro\n` +
-  `🔥 **Trial:** /ticket kholo\n\n` +
-  `**Help lagle?** Niche Ticket kholo ba Email koro!`);
+  `**Hello! Ami ISC Bot!**\n\n👑 **Boss:** ${BOSSES}\n🎮 **Game:** Rivals\n📞 **Call:** /call likhe amake VC te dako, ami introduce korbo\n🎯 **Ami ki pari:** Tips, Sensi, Loadout, Practice, Squad, Meme, Roast\n📝 **Join:** /register + Form fill koro\n🔥 **Trial:** /ticket kholo\n\n**Help lagle?** Niche Ticket kholo ba Email koro!`);
 }
 function helpRow() {
   return new ActionRowBuilder().addComponents(
@@ -196,24 +181,19 @@ function callRow() {
 
 client.on('guildMemberAdd', async (member) => {
   try {
-    const channel = member.guild.channels.cache.find(c => c.name === 'welcome' && c.type === ChannelType.GuildText)
-      || member.guild.channels.cache.find(c => c.name.includes('welcome'));
+    const channel = member.guild.channels.cache.find(c => c.name === 'welcome' && c.type === ChannelType.GuildText) || member.guild.channels.cache.find(c => c.name.includes('welcome'));
     if (!channel) return;
-    const e = embed('🔥 Welcome to ISC - Indian Sniper Clan!',
-      `Hello ${member}! 👋\n\nAmi **ISC Bot**! Ami ${BOSSES} er assistant.\n\n**Ebar tor pala - Introduce kor!**\nTor naam ki? Kotha theke? Ki rank?\n\nNiche **Introduce Yourself** e click kor, tarpor About ISC dekh!`);
+    const e = embed('🔥 Welcome to ISC - Indian Sniper Clan!', `Hello ${member}! 👋\n\nAmi **ISC Bot**! Ami ${BOSSES} er assistant.\n\n**Ebar tor pala - Introduce kor!**\nTor naam ki? Kotha theke? Ki rank?`);
     await channel.send({ embeds: [e], components: [callRow()] });
   } catch (e) { console.log('Welcome error:', e.message); }
 });
 
-// Auto Hello jokhon keu VC te dhukbe
 client.on('voiceStateUpdate', async (oldState, newState) => {
   try {
     if (newState.member.user.bot) return;
     if (!oldState.channelId && newState.channelId) {
       const conn = getVoiceConnection(newState.guild.id);
-      if (conn) {
-        await speakInVC(conn, `Hello ${newState.member.displayName}! Welcome to ISC. Please introduce yourself!`);
-      }
+      if (conn) await speakInVC(conn, `Hello ${newState.member.displayName}! Welcome to ISC. Please introduce yourself!`);
     }
   } catch (e) { console.log('voiceState error:', e.message); }
 });
@@ -225,19 +205,14 @@ client.on('messageCreate', async (msg) => {
     const text = msg.content.toLowerCase();
     const username = msg.author.username;
     let reply = null;
-    if (text.includes('hello') || text.includes('hii') || text === 'hi' || text.includes(' hey') || text.startsWith('hey')) reply = `Hey ${username}! 🔥 Kemon achis? Ami ISC Main Bot! Help lagle /menu likh!`;
+    if (text.includes('hello') || text.includes('hii') || text === 'hi' || text.startsWith('hey')) reply = `Hey ${username}! 🔥 Kemon achis? Ami ISC Main Bot! Help lagle /menu likh!`;
     else if (text.includes('owner')) reply = `Owner holo amader @rreeyyaannsshhphantom.exe 🔥 ISC er Boss!`;
     else if (text.includes('join') || text.includes('register')) reply = `ISC te join korte form fill kor: ${FORM_LINK} 🔥`;
     else if (text.includes('trial')) reply = `Trial 1v1 3 Rounds hobe bro! Ready thakle /ticket kholo!`;
     else if (text.includes('sensi')) reply = `Best Sensi: DPI 800, In-Game 0.3-0.5, ADS 0.8 🔥`;
-    else if (text.includes('kemon achis') || text.includes('how are you')) reply = `Ami bhalo achi bro! Tui kemon achis? 🔥`;
-    else if (text.includes('bye') || text.includes('tata')) reply = `Bye bro! Abar asis! 🔥`;
-    else if (text.includes('good morning')) reply = `Good Morning bro! 🔥 Ajke practice korbi to?`;
-    else if (text.includes('good night')) reply = `Good Night bro! Kalke abar khelbo!`;
-    else if (text.includes('help')) reply = `Help lagle /menu likh, sob command peye jabi! Ba /ticket kholo!`;
-    else if (text.includes('khela') || text.includes('rivals') || text.includes('game')) reply = `Rivals khelbi? Squad baniye ne! 🔥`;
-    else if (text.includes('ticket')) reply = `Ticket khulte /ticket likh bro!`;
-    else if (text.includes('thanks') || text.includes('thank you')) reply = `Welcome bro! Anytime! 🔥`;
+    else if (text.includes('kemon achis')) reply = `Ami bhalo achi bro! Tui kemon achis? 🔥`;
+    else if (text.includes('bye')) reply = `Bye bro! Abar asis! 🔥`;
+    else if (text.includes('help')) reply = `Help lagle /menu likh! Ba /ticket kholo!`;
     if (reply) await msg.reply(reply);
   } catch (e) { console.log('Chatbot error:', e.message); }
 });
@@ -256,18 +231,10 @@ client.on('interactionCreate', async (interaction) => {
         if (conn) conn.destroy();
         return interaction.reply({ content: 'ISC VC theke beriye gelo! Bye bro! 🔥', flags: MessageFlags.Ephemeral });
       }
-      if (interaction.customId === 'start_intro') {
-        return interaction.reply({ content: `Hello ${interaction.user}! 👋 Ebar tumi introduce koro!\n\n**Naam:** ...\n**Kotha theke:** ...\n**Rank:** ...\n**Favourite Weapon:** ...`, flags: MessageFlags.Ephemeral });
-      }
-      if (interaction.customId === 'show_about') {
-        return interaction.reply({ embeds: [aboutEmbed()], components: [helpRow()], flags: MessageFlags.Ephemeral });
-      }
-      if (interaction.customId === 'help_ticket') {
-        return interaction.reply({ embeds: [ticketPanelEmbed()], components: [ticketPanelRow()], flags: MessageFlags.Ephemeral });
-      }
-      if (interaction.customId === 'help_email') {
-        return interaction.reply({ embeds: [embed('📧 Email Us', `Help lagle mail koro:\n\n**${ISC_EMAIL}**`)], flags: MessageFlags.Ephemeral });
-      }
+      if (interaction.customId === 'start_intro') return interaction.reply({ content: `Hello ${interaction.user}! 👋 Ebar tumi introduce koro!\n\n**Naam:** ...\n**Kotha theke:** ...\n**Rank:** ...\n**Favourite Weapon:** ...`, flags: MessageFlags.Ephemeral });
+      if (interaction.customId === 'show_about') return interaction.reply({ embeds: [aboutEmbed()], components: [helpRow()], flags: MessageFlags.Ephemeral });
+      if (interaction.customId === 'help_ticket') return interaction.reply({ embeds: [ticketPanelEmbed()], components: [ticketPanelRow()], flags: MessageFlags.Ephemeral });
+      if (interaction.customId === 'help_email') return interaction.reply({ embeds: [embed('📧 Email Us', `Help lagle mail koro:\n\n**${ISC_EMAIL}**`)], flags: MessageFlags.Ephemeral });
       if (interaction.customId === 'close_ticket') {
         await interaction.reply('Ticket bondho hochhe...');
         setTimeout(() => interaction.channel.delete().catch(() => {}), 3000);
@@ -282,17 +249,14 @@ client.on('interactionCreate', async (interaction) => {
       let existing = guild.channels.cache.find(c => c.name === channelName);
       if (existing) return interaction.reply({ content: `Tumar ticket already ache: ${existing}`, flags: MessageFlags.Ephemeral });
       const channel = await guild.channels.create({
-        name: channelName,
-        type: ChannelType.GuildText,
+        name: channelName, type: ChannelType.GuildText,
         permissionOverwrites: [
           { id: guild.roles.everyone.id, deny: [PermissionFlagsBits.ViewChannel] },
           { id: user.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory] },
           { id: client.user.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages] },
         ]
       });
-      const closeBtn = new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setCustomId('close_ticket').setLabel('🔒 Close Ticket').setStyle(ButtonStyle.Danger)
-      );
+      const closeBtn = new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('close_ticket').setLabel('🔒 Close Ticket').setStyle(ButtonStyle.Danger));
       await channel.send({ content: `Hello ${user}, ISC Staff will help you soon. Reason: **${reason}**`, components: [closeBtn] });
       return interaction.reply({ content: `Ticket khola hoyeche: ${channel}`, flags: MessageFlags.Ephemeral });
     }
@@ -302,9 +266,9 @@ client.on('interactionCreate', async (interaction) => {
 
     if (commandName === 'call') {
       const member = interaction.member;
-      if (!member.voice.channel) return interaction.reply({ content: `❌ ${interaction.user}, age ekta Voice Channel e dhoko! Tarpor /call maro, ami VC te asbo! 🔥`, flags: MessageFlags.Ephemeral });
+      if (!member.voice.channel) return interaction.reply({ content: `❌ ${interaction.user}, age ekta Voice Channel e dhoko! Tarpor /call maro!`, flags: MessageFlags.Ephemeral });
       await joinAndGreet(member, member.displayName);
-      return interaction.reply({ embeds: [embed('📞 Hello! ISC Here! VC te Dhuklam!', `Hello ${interaction.user}! 👋\n\nAmi **ISC Bot**! ${BOSSES} er assistant.\n\nAmi VC te dhuke gechi, VC te Hello bollam!\n\n**Ebar tumi VC te mukhe introduce koro!** Tor naam, kotha theke, rank ki?\n\nHelp lagle /helpme likh!`)], components: [callRow()] });
+      return interaction.reply({ embeds: [embed('📞 Hello! ISC Here! VC te Dhuklam!', `Hello ${interaction.user}! 👋\n\nAmi **ISC Bot**! ${BOSSES} er assistant.\n\nAmi VC te dhuke gechi, VC te Hello bollam!\n\n**Ebar tumi VC te mukhe introduce koro!**`)], components: [callRow()] });
     }
     if (commandName === 'leave') {
       const conn = getVoiceConnection(interaction.guildId);
@@ -312,21 +276,28 @@ client.on('interactionCreate', async (interaction) => {
       conn.destroy();
       return interaction.reply({ embeds: [embed('📞 ISC Left VC', 'Bye bro! Abar dakle /call maro! 🔥')] });
     }
+    if (commandName === 'sayvc') {
+      const conn = getVoiceConnection(interaction.guildId);
+      if (!conn) return interaction.reply({ content: 'Age /call diye amake VC te dako! Tarpor /sayvc use koro!', flags: MessageFlags.Ephemeral });
+      const text = interaction.options.getString('text');
+      await speakInVC(conn, text);
+      return interaction.reply({ content: `VC te bollam: "${text}" 🔊`, flags: MessageFlags.Ephemeral });
+    }
     if (commandName === 'about') return interaction.reply({ embeds: [aboutEmbed()], components: [helpRow()] });
-    if (commandName === 'introduce') return interaction.reply({ embeds: [embed('👋 Introduce Yourself!', `${interaction.user}, ebar tumi introduce koro!\n\n**Naam:**\n**Kotha theke:**\n**Rank:**\n**Favourite Weapon:**\n\nVC te mukhe bolo ba chat e likho! 🔥`)] });
-    if (commandName === 'helpme') return interaction.reply({ embeds: [embed('🆘 Need Help?', `Hello ${interaction.user}!\n\nHelp lagle 2 ta option:\n\n🎫 **Ticket:** Private ticket kholo\n📧 **Email:** ${ISC_EMAIL} e mail koro`)], components: [helpRow()] });
+    if (commandName === 'introduce') return interaction.reply({ embeds: [embed('👋 Introduce Yourself!', `${interaction.user}, ebar tumi introduce koro!\n\n**Naam:**\n**Kotha theke:**\n**Rank:**\n**Favourite Weapon:**`) ] });
+    if (commandName === 'helpme') return interaction.reply({ embeds: [embed('🆘 Need Help?', `Hello ${interaction.user}!\n\n🎫 **Ticket:** Private ticket kholo\n📧 **Email:** ${ISC_EMAIL} e mail koro`)], components: [helpRow()] });
     if (commandName === 'menu' || commandName === 'help') {
-      const e = embed('🔥 ISC - Indian Sniper Clan | MENU', `**INFO:** /menu /help /ping /rules /owner /register /trial /serverinfo /userinfo /avatar /rank /leaderboard\n\n**NEW ISC VC:** /call /leave /about /introduce /helpme\n\n**RIVALS:** /tips /sensi /loadout /practice /map /sniper /movement /aim /clutch /duo /squad\n\n**FUN:** /meme /roast /8ball /coinflip /dice /joke /say /hug /slap /love /quote\n\n**ADMIN:** /kick /ban /unban /timeout /untimeout /clear /warn /slowmode /lock /unlock\n\n**TICKETS:** /ticket /ticket-panel /ticket-close /ticket-add /ticket-remove /ticket-claim /ticket-transcript\n\n**HELP:** Ticket kholo ba Email koro: ${ISC_EMAIL}\n\n**Owner:** ${BOSSES}`);
+      const e = embed('🔥 ISC - Indian Sniper Clan | MENU', `**NEW ISC VC:** /call /leave /sayvc /about /introduce /helpme\n\n**RIVALS:** /tips /sensi /loadout /practice /map /sniper /movement /aim /clutch /duo /squad\n\n**FUN:** /meme /roast /8ball /coinflip /dice /joke /say /hug /slap /love /quote\n\n**HELP:** Ticket kholo ba Email koro: ${ISC_EMAIL}\n\n**Owner:** ${BOSSES}`);
       return interaction.reply({ embeds: [e] });
     }
     if (commandName === 'ping') return interaction.reply({ embeds: [embed('🏓 Pong!', `Ping: ${client.ws.ping}ms`)] });
-    if (commandName === 'rules') return interaction.reply({ embeds: [embed('📜 ISC Rules', '1. Respect sobaike\n2. **No Cheat = Ban**\n3. Use Clan Tag\n4. Stay Active\n5. No Toxic\n6. Follow Staff instructions')] });
-    if (commandName === 'owner') return interaction.reply({ embeds: [embed('👑 ISC Owner', `Owner: **${BOSSES}** 🔥\nISC er Boss!`)] });
-    if (commandName === 'register') return interaction.reply({ embeds: [embed('📝 Join ISC', `Form fill kor: ${FORM_LINK} 🔥\nTarpor /ticket kholo Trial er jonno!`)] });
-    if (commandName === 'trial') return interaction.reply({ embeds: [embed('🔥 Trial Rules', 'Trial Rules 1v1 3 Rounds\nNo Toxic\nNo Cheat = Ban\nReady thakle /ticket kholo!')] });
+    if (commandName === 'rules') return interaction.reply({ embeds: [embed('📜 ISC Rules', '1. Respect sobaike\n2. **No Cheat = Ban**\n3. Use Clan Tag\n4. Stay Active\n5. No Toxic')] });
+    if (commandName === 'owner') return interaction.reply({ embeds: [embed('👑 ISC Owner', `Owner: **${BOSSES}** 🔥`)] });
+    if (commandName === 'register') return interaction.reply({ embeds: [embed('📝 Join ISC', `Form fill kor: ${FORM_LINK} 🔥`)] });
+    if (commandName === 'trial') return interaction.reply({ embeds: [embed('🔥 Trial Rules', 'Trial Rules 1v1 3 Rounds\nNo Toxic\nNo Cheat = Ban')] });
     if (commandName === 'serverinfo') {
       const g = interaction.guild;
-      return interaction.reply({ embeds: [embed('🏰 Server Info', `Name: ${g.name}\nMembers: ${g.memberCount}\nCreated: ${g.createdAt.toDateString()}\nOwner: @rreeyyaannsshhphantom.exe`)] });
+      return interaction.reply({ embeds: [embed('🏰 Server Info', `Name: ${g.name}\nMembers: ${g.memberCount}\nCreated: ${g.createdAt.toDateString()}`)] });
     }
     if (commandName === 'userinfo') {
       const u = interaction.options.getUser('user') || interaction.user;
@@ -338,29 +309,29 @@ client.on('interactionCreate', async (interaction) => {
       const e = embed(`🖼️ ${u.username} Avatar`, '').setImage(u.displayAvatarURL({ size: 512 }));
       return interaction.reply({ embeds: [e] });
     }
-    if (commandName === 'rank') return interaction.reply({ embeds: [embed('🏆 Your Rank', `${interaction.user}, Tumi ISC er Pro Sniper! 🔥 Keep grinding!`)] });
-    if (commandName === 'leaderboard') return interaction.reply({ embeds: [embed('🏆 ISC Leaderboard', '1. @rreeyyaannsshhphantom.exe - Boss 🔥\n2. Top Sniper - Coming Soon\n3. Practice kore rank barao!')] });
-    if (commandName === 'tips') return interaction.reply({ embeds: [embed('🎯 Rivals Tips', '1. Crosshair placement high rakho\n2. Peek kore shoot koro\n3. Movement use koro\n4. Daily 30min aim practice')] });
+    if (commandName === 'rank') return interaction.reply({ embeds: [embed('🏆 Your Rank', `${interaction.user}, Tumi ISC er Pro Sniper! 🔥`)] });
+    if (commandName === 'leaderboard') return interaction.reply({ embeds: [embed('🏆 ISC Leaderboard', '1. @rreeyyaannsshhphantom.exe - Boss 🔥\n2. Top Sniper - Coming Soon')] });
+    if (commandName === 'tips') return interaction.reply({ embeds: [embed('🎯 Rivals Tips', '1. Crosshair placement high rakho\n2. Peek kore shoot koro\n3. Movement use koro')] });
     if (commandName === 'sensi') return interaction.reply({ embeds: [embed('🎯 Best Sensi', 'DPI 800, In-Game 0.3-0.5, ADS 0.8 🔥')] });
-    if (commandName === 'loadout') return interaction.reply({ embeds: [embed('🔫 Best Loadout', 'AR + Sniper + Katana 🔥\nSniper for long, AR for close')] });
-    if (commandName === 'practice') return interaction.reply({ embeds: [embed('🏋️ Practice Routine', '1. 10 min Aim Training\n2. 10 min Movement\n3. 3x 1v1 Custom\n4. Squad Scrims')] });
-    if (commandName === 'map') return interaction.reply({ embeds: [embed('🗺️ Map Tips', 'Map er high ground control koro, corner check koro, sound sune peek koro!')] });
-    if (commandName === 'sniper') return interaction.reply({ embeds: [embed('🎯 Sniper Tips', 'Hold angle, quick-scope practice koro, flick na kore tracking koro!')] });
-    if (commandName === 'movement') return interaction.reply({ embeds: [embed('💨 Movement Tips', 'Slide + Jump + Strafe combo use koro, kokhono straight line e dourabe na!')] });
-    if (commandName === 'aim') return interaction.reply({ embeds: [embed('🎯 Aim Tips', 'Daily aim trainer, sensi change koro na bar bar, warmup must!')] });
-    if (commandName === 'clutch') return interaction.reply({ embeds: [embed('🔥 Clutch Tips', 'Calm thako, 1v1 kore fight nao, sound use koro, panic koro na!')] });
-    if (commandName === 'duo') return interaction.reply({ embeds: [embed('👥 Duo Partner', `${interaction.user} Duo khujche! Join korte chaile reply dao! 🔥`)] });
-    if (commandName === 'squad') return interaction.reply({ embeds: [embed('👥 Squad Up', `${interaction.user} Squad banachhe! Join korte chaile reply dao! 🔥`)] });
-    const memes = ['ISC Sniper be like: 1 shot 1 kill 🔥', 'Enemy: Kotha theke marlo? ISC: Upor theke 😎', 'Rivals e amar aim: 100% ... miss 😂'];
-    const jokes = ['Sniper ar WiFi er moddhe ki mil? Dutoi signal na pele kaaj kore na 😂', 'Keno sniper exam e fail korlo? Karon se shob somoy target miss kore!'];
-    const quotes = ['"Aim small, miss small." 🔥', '"Practice makes a Sniper perfect."', '"Calm mind, steady aim."'];
+    if (commandName === 'loadout') return interaction.reply({ embeds: [embed('🔫 Best Loadout', 'AR + Sniper + Katana 🔥')] });
+    if (commandName === 'practice') return interaction.reply({ embeds: [embed('🏋️ Practice Routine', '1. 10 min Aim\n2. 10 min Movement\n3. 3x 1v1 Custom')] });
+    if (commandName === 'map') return interaction.reply({ embeds: [embed('🗺️ Map Tips', 'High ground control koro, corner check koro!')] });
+    if (commandName === 'sniper') return interaction.reply({ embeds: [embed('🎯 Sniper Tips', 'Hold angle, quick-scope practice koro!')] });
+    if (commandName === 'movement') return interaction.reply({ embeds: [embed('💨 Movement Tips', 'Slide + Jump + Strafe combo use koro!')] });
+    if (commandName === 'aim') return interaction.reply({ embeds: [embed('🎯 Aim Tips', 'Daily aim trainer, warmup must!')] });
+    if (commandName === 'clutch') return interaction.reply({ embeds: [embed('🔥 Clutch Tips', 'Calm thako, 1v1 kore fight nao!')] });
+    if (commandName === 'duo') return interaction.reply({ embeds: [embed('👥 Duo Partner', `${interaction.user} Duo khujche! 🔥`)] });
+    if (commandName === 'squad') return interaction.reply({ embeds: [embed('👥 Squad Up', `${interaction.user} Squad banachhe! 🔥`)] });
+    const memes = ['ISC Sniper be like: 1 shot 1 kill 🔥', 'Enemy: Kotha theke marlo? ISC: Upor theke 😎'];
+    const jokes = ['Sniper ar WiFi er moddhe ki mil? Dutoi signal na pele kaaj kore na 😂'];
+    const quotes = ['"Aim small, miss small." 🔥', '"Practice makes a Sniper perfect."'];
     if (commandName === 'meme') return interaction.reply({ embeds: [embed('😂 Meme', memes[Math.floor(Math.random() * memes.length)])] });
     if (commandName === 'roast') {
       const u = interaction.options.getUser('user') || interaction.user;
       return interaction.reply({ embeds: [embed('🔥 Roast', `${u}, tor aim dekhe mone hoy tui chokh bondho kore khelis! 😂`)] });
     }
     if (commandName === '8ball') {
-      const ans = ['Yes 🔥', 'No bro 😅', 'Pakka!', 'Try kor, hoye jabe!', '50-50!'];
+      const ans = ['Yes 🔥', 'No bro 😅', 'Pakka!', 'Try kor, hoye jabe!'];
       return interaction.reply({ embeds: [embed('🎱 8Ball', `Q: ${interaction.options.getString('question')}\nA: ${ans[Math.floor(Math.random() * ans.length)]}`)] });
     }
     if (commandName === 'coinflip') return interaction.reply({ embeds: [embed('🪙 Coinflip', Math.random() > 0.5 ? 'Heads! 🔥' : 'Tails! 🔥')] });
@@ -371,9 +342,7 @@ client.on('interactionCreate', async (interaction) => {
     if (commandName === 'slap') return interaction.reply({ embeds: [embed('👋 Slap', `${interaction.user} slapped ${interaction.options.getUser('user')} 😂`)] });
     if (commandName === 'love') return interaction.reply({ embeds: [embed('❤️ Love Meter', `${interaction.user} x ${interaction.options.getUser('user')} = ${Math.floor(Math.random() * 101)}% Love! ❤️`)] });
     if (commandName === 'quote') return interaction.reply({ embeds: [embed('💬 Quote', quotes[Math.floor(Math.random() * quotes.length)])] });
-    if (commandName === 'ticket' || commandName === 'ticket-panel') {
-      return interaction.reply({ embeds: [ticketPanelEmbed()], components: [ticketPanelRow()] });
-    }
+    if (commandName === 'ticket' || commandName === 'ticket-panel') return interaction.reply({ embeds: [ticketPanelEmbed()], components: [ticketPanelRow()] });
     if (commandName === 'ticket-close') {
       if (!interaction.channel.name.startsWith('ticket-')) return interaction.reply({ content: 'Eta ticket channel na!', flags: MessageFlags.Ephemeral });
       await interaction.reply('Ticket bondho hochhe...');
@@ -383,16 +352,16 @@ client.on('interactionCreate', async (interaction) => {
     if (commandName === 'ticket-add') {
       const u = interaction.options.getUser('user');
       await interaction.channel.permissionOverwrites.edit(u.id, { ViewChannel: true, SendMessages: true });
-      return interaction.reply({ embeds: [embed('✅ Ticket', `${u} ke ticket e add kora hoyeche!`)] });
+      return interaction.reply({ embeds: [embed('✅ Ticket', `${u} ke add kora hoyeche!`)] });
     }
     if (commandName === 'ticket-remove') {
       const u = interaction.options.getUser('user');
       await interaction.channel.permissionOverwrites.edit(u.id, { ViewChannel: false });
-      return interaction.reply({ embeds: [embed('✅ Ticket', `${u} ke ticket theke remove kora hoyeche!`)] });
+      return interaction.reply({ embeds: [embed('✅ Ticket', `${u} ke remove kora hoyeche!`)] });
     }
     if (commandName === 'ticket-claim') {
       if (!isStaff) return interaction.reply({ content: 'Only Staff!', flags: MessageFlags.Ephemeral });
-      return interaction.reply({ embeds: [embed('✅ Ticket Claimed', `${interaction.user} ei ticket ta claim koreche! 🔥`)] });
+      return interaction.reply({ embeds: [embed('✅ Ticket Claimed', `${interaction.user} claim koreche! 🔥`)] });
     }
     if (commandName === 'ticket-transcript') {
       const msgs = await interaction.channel.messages.fetch({ limit: 50 });
@@ -420,31 +389,31 @@ client.on('interactionCreate', async (interaction) => {
     if (commandName === 'timeout') {
       const u = interaction.options.getUser('user'); const m = await interaction.guild.members.fetch(u.id);
       await m.timeout(interaction.options.getInteger('minutes') * 60000, 'Timeout');
-      return interaction.reply({ embeds: [embed('⏰ Timeout', `${u.tag} ke ${interaction.options.getInteger('minutes')} min timeout deoa hoyeche!`)] });
+      return interaction.reply({ embeds: [embed('⏰ Timeout', `${u.tag} ke ${interaction.options.getInteger('minutes')} min timeout!`)] });
     }
     if (commandName === 'untimeout') {
       const u = interaction.options.getUser('user'); const m = await interaction.guild.members.fetch(u.id);
       await m.timeout(null);
-      return interaction.reply({ embeds: [embed('✅ Untimeout', `${u.tag} er timeout remove kora hoyeche!`)] });
+      return interaction.reply({ embeds: [embed('✅ Untimeout', `${u.tag} er timeout remove!`)] });
     }
     if (commandName === 'clear') {
       const amount = interaction.options.getInteger('amount');
       if (amount < 1 || amount > 100) return interaction.reply({ content: '1-100 er moddhe dao!', flags: MessageFlags.Ephemeral });
       await interaction.channel.bulkDelete(amount, true);
-      return interaction.reply({ content: `${amount} ta message delete kora hoyeche!`, flags: MessageFlags.Ephemeral });
+      return interaction.reply({ content: `${amount} ta message delete!`, flags: MessageFlags.Ephemeral });
     }
-    if (commandName === 'warn') return interaction.reply({ embeds: [embed('⚠️ Warn', `${interaction.options.getUser('user')} ke warn kora hoyeche! Reason: ${interaction.options.getString('reason') || 'No reason'}`)] });
+    if (commandName === 'warn') return interaction.reply({ embeds: [embed('⚠️ Warn', `${interaction.options.getUser('user')} ke warn kora hoyeche!`)] });
     if (commandName === 'slowmode') {
       await interaction.channel.setRateLimitPerUser(interaction.options.getInteger('seconds'));
-      return interaction.reply({ embeds: [embed('🐢 Slowmode', `Slowmode set: ${interaction.options.getInteger('seconds')} sec`)] });
+      return interaction.reply({ embeds: [embed('🐢 Slowmode', `Slowmode: ${interaction.options.getInteger('seconds')} sec`)] });
     }
     if (commandName === 'lock') {
       await interaction.channel.permissionOverwrites.edit(interaction.guild.roles.everyone, { SendMessages: false });
-      return interaction.reply({ embeds: [embed('🔒 Locked', 'Channel lock kora hoyeche!')] });
+      return interaction.reply({ embeds: [embed('🔒 Locked', 'Channel lock!')] });
     }
     if (commandName === 'unlock') {
       await interaction.channel.permissionOverwrites.edit(interaction.guild.roles.everyone, { SendMessages: true });
-      return interaction.reply({ embeds: [embed('🔓 Unlocked', 'Channel unlock kora hoyeche!')] });
+      return interaction.reply({ embeds: [embed('🔓 Unlocked', 'Channel unlock!')] });
     }
   } catch (e) {
     console.log('Interaction error:', e.message);
