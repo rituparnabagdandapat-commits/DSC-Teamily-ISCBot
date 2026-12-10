@@ -1,11 +1,11 @@
-// ISC - Indian Sniper Clan | Main Bot - FIXED + CALL + INTRO + ABOUT + HELP
+// ISC - Indian Sniper Clan | Main Bot - VC VERSION
 // Owner: @rreeyyaannsshhphantom.exe & @damnitrizz_shivam
 // Game: Rivals | discord.js v14 | Single File main.js
 
 require('dotenv').config();
 const http = require('http');
 
-// Keep Fly.io alive - choto web server
+// Keep alive
 http.createServer((req, res) => {
   res.writeHead(200, { 'Content-Type': 'text/plain' });
   res.end('ISC Bot is Online!');
@@ -20,9 +20,12 @@ const {
   ActivityType, MessageFlags
 } = require('discord.js');
 
+// VOICE - Ultron style VC
+const { joinVoiceChannel, getVoiceConnection, createAudioPlayer, createAudioResource, AudioPlayerStatus, VoiceConnectionStatus, entersState } = require('@discordjs/voice');
+
 const TOKEN = process.env.TOKEN || process.env.DISCORD_TOKEN;
 if (!TOKEN) {
-  console.error('❌ ERROR: No TOKEN / DISCORD_TOKEN found in Secrets!');
+  console.error('ERROR: No TOKEN found!');
   process.exit(1);
 }
 
@@ -47,7 +50,39 @@ function embed(title, desc) {
   return new EmbedBuilder().setColor(RED).setTitle(title).setDescription(desc).setFooter({ text: FOOTER }).setTimestamp();
 }
 
-// ================= 55 COMMANDS =================
+// TTS - Google TTS diye voice e kotha bolbe
+async function speakInVC(connection, text) {
+  try {
+    const player = createAudioPlayer();
+    const url = `https://translate.google.com/translate_tts?ie=UTF-8&tl=en&client=tw-ob&q=${encodeURIComponent(text)}`;
+    const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' } });
+    if (!res.ok) return;
+    const buffer = Buffer.from(await res.arrayBuffer());
+    const resource = createAudioResource(buffer, { inputType: 'arbitrary' });
+    connection.subscribe(player);
+    player.play(resource);
+    console.log('[VC TTS] Speaking:', text);
+  } catch (e) { console.log('TTS error:', e.message); }
+}
+
+async function joinAndGreet(member, username) {
+  const vc = member.voice.channel;
+  if (!vc) return null;
+  const connection = joinVoiceChannel({
+    channelId: vc.id,
+    guildId: vc.guild.id,
+    adapterCreator: vc.guild.voiceAdapterCreator,
+    selfDeaf: false,
+    selfMute: false,
+  });
+  try {
+    await entersState(connection, VoiceConnectionStatus.Ready, 15000);
+    await speakInVC(connection, `Hello ${username}! I am ISC Bot. Welcome to Indian Sniper Clan. Please introduce yourself!`);
+  } catch (e) { console.log('VC join error:', e.message); }
+  return connection;
+}
+
+// ================= 56 COMMANDS =================
 const commands = [
   new SlashCommandBuilder().setName('menu').setDescription('Show ISC Main Menu'),
   new SlashCommandBuilder().setName('help').setDescription('Get help'),
@@ -101,18 +136,19 @@ const commands = [
   new SlashCommandBuilder().setName('ticket-claim').setDescription('Staff claims ticket'),
   new SlashCommandBuilder().setName('ticket-transcript').setDescription('Send ticket transcript'),
   new SlashCommandBuilder().setName('call').setDescription('Call ISC Bot - ISC VC te asbe ar introduce korbe'),
+  new SlashCommandBuilder().setName('leave').setDescription('ISC VC theke beriye jabe'),
   new SlashCommandBuilder().setName('about').setDescription('Show everything about ISC'),
   new SlashCommandBuilder().setName('introduce').setDescription('Introduce yourself to ISC'),
   new SlashCommandBuilder().setName('helpme').setDescription('Need help? Ticket or Email'),
 ].map(c => c.toJSON());
 
 client.once('clientReady', async () => {
-  console.log(`✅ Logged in as ${client.user.tag}`);
-  client.user.setActivity('Rivals | /menu | 55 Commands', { type: ActivityType.Playing });
+  console.log(`Logged in as ${client.user.tag}`);
+  client.user.setActivity('Rivals | /menu | 56 Commands', { type: ActivityType.Playing });
   try {
     const rest = new REST({ version: '10' }).setToken(TOKEN);
     await rest.put(Routes.applicationCommands(client.user.id), { body: commands });
-    console.log(`✅ Registered ${commands.length} commands`);
+    console.log(`Registered ${commands.length} commands`);
   } catch (e) { console.error('Command register error:', e); }
 });
 client.once('ready', () => console.log('Ready event fired'));
@@ -132,7 +168,6 @@ function ticketPanelRow() {
 function ticketPanelEmbed() {
   return embed('🎫 ISC Support Ticket', 'Niche theke karon select koro:\n\n🎯 **Coaching** - Coaching lagbe\n🔥 **Trial** - Trial dite chai\n🚨 **Report** - Report korte chai\n💬 **Other** - Onno kichu');
 }
-
 function aboutEmbed() {
   return embed('🤖 About ISC - Indian Sniper Clan',
   `**Hello! Ami ISC Bot!**\n\n` +
@@ -144,7 +179,6 @@ function aboutEmbed() {
   `🔥 **Trial:** /ticket kholo\n\n` +
   `**Help lagle?** Niche Ticket kholo ba Email koro!`);
 }
-
 function helpRow() {
   return new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId('help_ticket').setLabel('🎫 Open Ticket').setStyle(ButtonStyle.Primary),
@@ -152,12 +186,11 @@ function helpRow() {
     new ButtonBuilder().setCustomId('call_isc').setLabel('📞 Call ISC').setStyle(ButtonStyle.Success)
   );
 }
-
 function callRow() {
   return new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId('start_intro').setLabel('👋 Introduce Yourself').setStyle(ButtonStyle.Primary),
     new ButtonBuilder().setCustomId('show_about').setLabel('🤖 About ISC').setStyle(ButtonStyle.Secondary),
-    new ButtonBuilder().setCustomId('help_ticket').setLabel('🎫 Need Help - Ticket').setStyle(ButtonStyle.Danger)
+    new ButtonBuilder().setCustomId('leave_vc').setLabel('📞 Leave VC').setStyle(ButtonStyle.Danger)
   );
 }
 
@@ -167,12 +200,22 @@ client.on('guildMemberAdd', async (member) => {
       || member.guild.channels.cache.find(c => c.name.includes('welcome'));
     if (!channel) return;
     const e = embed('🔥 Welcome to ISC - Indian Sniper Clan!',
-      `Hello ${member}! 👋\n\n` +
-      `Ami **ISC Bot**! Ami ${BOSSES} er assistant.\n\n` +
-      `**Ebar tor pala - Introduce kor!**\nTor naam ki? Kotha theke? Ki rank?\n\n` +
-      `Niche **Introduce Yourself** e click kor, tarpor About ISC dekh!`);
+      `Hello ${member}! 👋\n\nAmi **ISC Bot**! Ami ${BOSSES} er assistant.\n\n**Ebar tor pala - Introduce kor!**\nTor naam ki? Kotha theke? Ki rank?\n\nNiche **Introduce Yourself** e click kor, tarpor About ISC dekh!`);
     await channel.send({ embeds: [e], components: [callRow()] });
   } catch (e) { console.log('Welcome error:', e.message); }
+});
+
+// Auto Hello jokhon keu VC te dhukbe
+client.on('voiceStateUpdate', async (oldState, newState) => {
+  try {
+    if (newState.member.user.bot) return;
+    if (!oldState.channelId && newState.channelId) {
+      const conn = getVoiceConnection(newState.guild.id);
+      if (conn) {
+        await speakInVC(conn, `Hello ${newState.member.displayName}! Welcome to ISC. Please introduce yourself!`);
+      }
+    }
+  } catch (e) { console.log('voiceState error:', e.message); }
 });
 
 client.on('messageCreate', async (msg) => {
@@ -195,11 +238,7 @@ client.on('messageCreate', async (msg) => {
     else if (text.includes('khela') || text.includes('rivals') || text.includes('game')) reply = `Rivals khelbi? Squad baniye ne! 🔥`;
     else if (text.includes('ticket')) reply = `Ticket khulte /ticket likh bro!`;
     else if (text.includes('thanks') || text.includes('thank you')) reply = `Welcome bro! Anytime! 🔥`;
-    else if (text === 'hi' || text.includes('yo')) reply = `Bol bro! Ami ISC Main Bot! Help lagle /menu likh!`;
-    if (reply) {
-      await msg.reply(reply);
-      console.log(`[Chatbot] ${username}: "${msg.content}"`);
-    }
+    if (reply) await msg.reply(reply);
   } catch (e) { console.log('Chatbot error:', e.message); }
 });
 
@@ -207,10 +246,18 @@ client.on('interactionCreate', async (interaction) => {
   try {
     if (interaction.isButton()) {
       if (interaction.customId === 'call_isc') {
-        return interaction.reply({ embeds: [embed('📞 ISC is Calling...', `Hello ${interaction.user}! 👋\n\nAmi **ISC Bot**! Ami VC te aschi!\n\n**Step 1:** Tumi ekta Voice Channel e dhoko\n**Step 2:** Ami tomake Hello bolbo\n**Step 3:** Ebar tumi introduce koro!\n\nNiche Introduce e click koro!`)], components: [callRow()], flags: MessageFlags.Ephemeral });
+        const member = interaction.member;
+        if (!member.voice.channel) return interaction.reply({ content: 'Age VC te dhoko bro! Tarpor Call ISC maro!', flags: MessageFlags.Ephemeral });
+        await joinAndGreet(member, member.displayName);
+        return interaction.reply({ embeds: [embed('📞 ISC VC te Dhukeche!', `Hello ${interaction.user}! 👋\n\nAmi VC te chole esechi! Ebar VC te mukhe introduce koro!`)], components: [callRow()], flags: MessageFlags.Ephemeral });
+      }
+      if (interaction.customId === 'leave_vc') {
+        const conn = getVoiceConnection(interaction.guildId);
+        if (conn) conn.destroy();
+        return interaction.reply({ content: 'ISC VC theke beriye gelo! Bye bro! 🔥', flags: MessageFlags.Ephemeral });
       }
       if (interaction.customId === 'start_intro') {
-        return interaction.reply({ content: `Hello ${interaction.user}! 👋 Ebar tumi introduce koro!\n\nLekho eivabe:\n**Naam:** ...\n**Kotha theke:** ...\n**Rank:** ...\n**Favourite Weapon:** ...\n\nChat e likhe pathao!`, flags: MessageFlags.Ephemeral });
+        return interaction.reply({ content: `Hello ${interaction.user}! 👋 Ebar tumi introduce koro!\n\n**Naam:** ...\n**Kotha theke:** ...\n**Rank:** ...\n**Favourite Weapon:** ...`, flags: MessageFlags.Ephemeral });
       }
       if (interaction.customId === 'show_about') {
         return interaction.reply({ embeds: [aboutEmbed()], components: [helpRow()], flags: MessageFlags.Ephemeral });
@@ -219,7 +266,7 @@ client.on('interactionCreate', async (interaction) => {
         return interaction.reply({ embeds: [ticketPanelEmbed()], components: [ticketPanelRow()], flags: MessageFlags.Ephemeral });
       }
       if (interaction.customId === 'help_email') {
-        return interaction.reply({ embeds: [embed('📧 Email Us', `Help lagle amader mail koro:\n\n**${ISC_EMAIL}**\n\nSubject e likho: ISC Help - [Tomar Problem]\nAmra 24h er moddhe reply dibo!`)], flags: MessageFlags.Ephemeral });
+        return interaction.reply({ embeds: [embed('📧 Email Us', `Help lagle mail koro:\n\n**${ISC_EMAIL}**`)], flags: MessageFlags.Ephemeral });
       }
       if (interaction.customId === 'close_ticket') {
         await interaction.reply('Ticket bondho hochhe...');
@@ -254,19 +301,22 @@ client.on('interactionCreate', async (interaction) => {
     const isStaff = interaction.member.permissions.has(PermissionFlagsBits.ManageMessages) || interaction.member.permissions.has(PermissionFlagsBits.Administrator);
 
     if (commandName === 'call') {
-      return interaction.reply({ embeds: [embed('📞 Hello! ISC Here!', `Hello ${interaction.user}! 👋\n\nAmi **ISC Bot**! ${BOSSES} er assistant.\n\n**Ami ISC, Indian Sniper Clan er bot.** Ami tips dite pari, squad banate pari, help korte pari!\n\n**Ebar tumi introduce koro!** Tor naam, kotha theke, rank ki?`)], components: [callRow()] });
+      const member = interaction.member;
+      if (!member.voice.channel) return interaction.reply({ content: `❌ ${interaction.user}, age ekta Voice Channel e dhoko! Tarpor /call maro, ami VC te asbo! 🔥`, flags: MessageFlags.Ephemeral });
+      await joinAndGreet(member, member.displayName);
+      return interaction.reply({ embeds: [embed('📞 Hello! ISC Here! VC te Dhuklam!', `Hello ${interaction.user}! 👋\n\nAmi **ISC Bot**! ${BOSSES} er assistant.\n\nAmi VC te dhuke gechi, VC te Hello bollam!\n\n**Ebar tumi VC te mukhe introduce koro!** Tor naam, kotha theke, rank ki?\n\nHelp lagle /helpme likh!`)], components: [callRow()] });
     }
-    if (commandName === 'about') {
-      return interaction.reply({ embeds: [aboutEmbed()], components: [helpRow()] });
+    if (commandName === 'leave') {
+      const conn = getVoiceConnection(interaction.guildId);
+      if (!conn) return interaction.reply({ content: 'Ami VC te nei bro!', flags: MessageFlags.Ephemeral });
+      conn.destroy();
+      return interaction.reply({ embeds: [embed('📞 ISC Left VC', 'Bye bro! Abar dakle /call maro! 🔥')] });
     }
-    if (commandName === 'introduce') {
-      return interaction.reply({ embeds: [embed('👋 Introduce Yourself!', `${interaction.user}, ebar tumi introduce koro!\n\n**Naam:**\n**Kotha theke:**\n**Rank:**\n**Favourite Weapon:**\n\nChat e likhe pathao, ISC sunche! 🔥`)] });
-    }
-    if (commandName === 'helpme') {
-      return interaction.reply({ embeds: [embed('🆘 Need Help?', `Hello ${interaction.user}!\n\nHelp lagle 2 ta option:\n\n🎫 **Ticket:** Private ticket kholo, Boss ra help korbe\n📧 **Email:** ${ISC_EMAIL} e mail koro`)], components: [helpRow()] });
-    }
+    if (commandName === 'about') return interaction.reply({ embeds: [aboutEmbed()], components: [helpRow()] });
+    if (commandName === 'introduce') return interaction.reply({ embeds: [embed('👋 Introduce Yourself!', `${interaction.user}, ebar tumi introduce koro!\n\n**Naam:**\n**Kotha theke:**\n**Rank:**\n**Favourite Weapon:**\n\nVC te mukhe bolo ba chat e likho! 🔥`)] });
+    if (commandName === 'helpme') return interaction.reply({ embeds: [embed('🆘 Need Help?', `Hello ${interaction.user}!\n\nHelp lagle 2 ta option:\n\n🎫 **Ticket:** Private ticket kholo\n📧 **Email:** ${ISC_EMAIL} e mail koro`)], components: [helpRow()] });
     if (commandName === 'menu' || commandName === 'help') {
-      const e = embed('🔥 ISC - Indian Sniper Clan | MENU', `**INFO:** /menu /help /ping /rules /owner /register /trial /serverinfo /userinfo /avatar /rank /leaderboard\n\n**NEW ISC:** /call /about /introduce /helpme\n\n**RIVALS:** /tips /sensi /loadout /practice /map /sniper /movement /aim /clutch /duo /squad\n\n**FUN:** /meme /roast /8ball /coinflip /dice /joke /say /hug /slap /love /quote\n\n**ADMIN:** /kick /ban /unban /timeout /untimeout /clear /warn /slowmode /lock /unlock\n\n**TICKETS:** /ticket /ticket-panel /ticket-close /ticket-add /ticket-remove /ticket-claim /ticket-transcript\n\n**HELP:** Ticket kholo ba Email koro: ${ISC_EMAIL}\n\n**Owner:** ${BOSSES}`);
+      const e = embed('🔥 ISC - Indian Sniper Clan | MENU', `**INFO:** /menu /help /ping /rules /owner /register /trial /serverinfo /userinfo /avatar /rank /leaderboard\n\n**NEW ISC VC:** /call /leave /about /introduce /helpme\n\n**RIVALS:** /tips /sensi /loadout /practice /map /sniper /movement /aim /clutch /duo /squad\n\n**FUN:** /meme /roast /8ball /coinflip /dice /joke /say /hug /slap /love /quote\n\n**ADMIN:** /kick /ban /unban /timeout /untimeout /clear /warn /slowmode /lock /unlock\n\n**TICKETS:** /ticket /ticket-panel /ticket-close /ticket-add /ticket-remove /ticket-claim /ticket-transcript\n\n**HELP:** Ticket kholo ba Email koro: ${ISC_EMAIL}\n\n**Owner:** ${BOSSES}`);
       return interaction.reply({ embeds: [e] });
     }
     if (commandName === 'ping') return interaction.reply({ embeds: [embed('🏓 Pong!', `Ping: ${client.ws.ping}ms`)] });
